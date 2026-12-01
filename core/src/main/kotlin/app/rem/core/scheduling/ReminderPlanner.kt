@@ -45,11 +45,13 @@ class ReminderPlanner(private val clock: Clock) {
         r.snoozedUntil?.let { if (it.isAfter(now)) return PlannedAlarm(r.id, it) }
         val due = effectiveDue(r, zone) ?: return null
         val dueInstant = toInstant(due, zone)
-        return r.alertOffsets.ifEmpty { listOf(0) }
+        // Continuous-alarm offsets ring like the due alert itself; other early alerts stay gentle.
+        val series = r.ringSeries?.offsets.orEmpty().toSet()
+        return (r.alertOffsets.ifEmpty { listOf(0) } + series)
             .map { offset -> offset to dueInstant.minusSeconds(offset * 60L) }
             .filter { (_, at) -> at.isAfter(now) }
             .minByOrNull { (_, at) -> at }
-            ?.let { (offset, at) -> PlannedAlarm(r.id, at, isDue = offset == 0) }
+            ?.let { (offset, at) -> PlannedAlarm(r.id, at, isDue = offset == 0 || offset in series) }
     }
 
     /** The due time after applying the reminder's time window. */

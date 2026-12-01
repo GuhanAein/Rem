@@ -28,6 +28,27 @@ enum class Kind(val label: String) {
     SHOPPING_LIST("Shopping list"),
 }
 
+/**
+ * "Continuous alarm": ring every [everyMinutes] starting [startMinutesBefore] before the due time,
+ * up to and including the due time itself (e.g. 30 min before, every 5 min -> 30, 25, ... 5, 0).
+ */
+data class RingSeries(val startMinutesBefore: Int, val everyMinutes: Int) {
+    init { require(startMinutesBefore > 0 && everyMinutes > 0) }
+
+    /** Minutes-before offsets in firing order, e.g. [30, 25, 20, 15, 10, 5, 0]. */
+    val offsets: List<Int> get() = (startMinutesBefore downTo 0 step everyMinutes).toList().let { if (0 in it) it else it + 0 }
+
+    fun encode(): String = "$startMinutesBefore|$everyMinutes"
+
+    companion object {
+        /** Stored in [Reminder.extras] under this key (no schema change needed). */
+        const val KEY = "ringSeries"
+        fun decode(s: String?): RingSeries? = s?.split('|')?.takeIf { it.size == 2 }?.let { (a, b) ->
+            runCatching { RingSeries(a.toInt(), b.toInt()) }.getOrNull()
+        }
+    }
+}
+
 /** Personal reminders and work tasks live apart; work respects work hours. */
 enum class Space { PERSONAL, WORK }
 
@@ -156,6 +177,9 @@ data class Reminder(
     val waitingOn: String? = null,
 ) {
     val isRecurring: Boolean get() = !recurrence.isNullOrBlank()
+
+    /** Continuous alarm before the due time, if set. */
+    val ringSeries: RingSeries? get() = RingSeries.decode(extras[RingSeries.KEY])
 
     fun isOverdue(now: Instant, zone: ZoneId): Boolean =
         status == Status.ACTIVE && dueAt != null && dueAt.atZone(zone).toInstant().isBefore(now)

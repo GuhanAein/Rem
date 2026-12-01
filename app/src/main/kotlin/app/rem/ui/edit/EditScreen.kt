@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AvTimer
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Event
@@ -65,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rem.core.model.AlertStyle
 import app.rem.core.model.Category
 import app.rem.core.model.Priority
+import app.rem.core.model.RingSeries
 import app.rem.core.recurrence.Freq
 import app.rem.core.recurrence.describe
 import app.rem.ui.components.CategoryGlyph
@@ -120,6 +123,13 @@ fun EditScreen(viewModel: EditViewModel, onBack: () -> Unit, onManagePlaces: () 
 
 private val ALERT_CHOICES = listOf(0, 5, 15, 30, 60, 1440, 3 * 1440, 7 * 1440, 30 * 1440)
 private val NAG_CHOICES = listOf<Int?>(null, 1, 5, 10, 15, 30)
+private val SERIES_START_CHOICES = listOf<Int?>(null, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+private val SERIES_EVERY_CHOICES = listOf(1, 2, 3, 5, 10, 15, 30)
+
+/** Sets (or clears) the continuous alarm; turning it on also makes the reminder ring like an alarm. */
+private fun EditUiState.withSeries(series: RingSeries?, today: LocalDate): EditUiState =
+    if (series == null) copy(extras = extras - RingSeries.KEY)
+    else copy(extras = extras + (RingSeries.KEY to series.encode()), style = AlertStyle.ALARM, date = date ?: today)
 
 private enum class RepeatPreset(val label: String) {
     NEVER("Never"), DAILY("Every Day"), WEEKDAYS("Weekdays"), WEEKLY("Every Week"), BIWEEKLY("Every 2 Weeks"),
@@ -265,6 +275,23 @@ fun EditContent(
                         icon = Icons.Rounded.Alarm, iconColor = c.secondaryLabel,
                     )
                     RowDivider(54.dp)
+                    val series = RingSeries.decode(state.extras[RingSeries.KEY])
+                    SettingRow(
+                        "Continuous Alarm", icon = Icons.Rounded.AvTimer, iconColor = c.secondaryLabel,
+                        value = series?.let { "From ${it.startMinutesBefore} min before" } ?: "Off",
+                        onClick = { sheet = "series" },
+                    )
+                    AnimatedVisibility(series != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        Column {
+                            RowDivider(54.dp)
+                            SettingRow(
+                                "Ring Every", icon = Icons.Rounded.Update, iconColor = c.secondaryLabel,
+                                value = series?.let { "${it.everyMinutes} min" } ?: "",
+                                onClick = { sheet = "seriesEvery" },
+                            )
+                        }
+                    }
+                    RowDivider(54.dp)
                     SettingRow(
                         "Keep Reminding", icon = Icons.Rounded.NotificationsActive, iconColor = c.secondaryLabel,
                         value = state.nagMinutes?.let { "Every $it min" } ?: "Off",
@@ -346,6 +373,30 @@ fun EditContent(
             onSelect = { n -> onChange { it.copy(nagMinutes = n) }; sheet = null },
             onDismiss = { sheet = null },
         )
+        "series" -> {
+            val current = RingSeries.decode(state.extras[RingSeries.KEY])
+            OptionSheet(
+                title = "Continuous Alarm",
+                options = SERIES_START_CHOICES.map { it to (it?.let { m -> "Start $m min before" } ?: "Off") },
+                isSelected = { it == current?.startMinutesBefore },
+                onSelect = { m ->
+                    val every = (current?.everyMinutes ?: 5).coerceAtMost(m ?: 5)
+                    onChange { s -> s.withSeries(m?.let { RingSeries(it, every) }, today) }
+                    sheet = null
+                },
+                onDismiss = { sheet = null },
+            )
+        }
+        "seriesEvery" -> {
+            val current = RingSeries.decode(state.extras[RingSeries.KEY])
+            OptionSheet(
+                title = "Ring Every",
+                options = SERIES_EVERY_CHOICES.filter { current == null || it <= current.startMinutesBefore }.map { it to "Every $it min" },
+                isSelected = { it == current?.everyMinutes },
+                onSelect = { n -> current?.let { cur -> onChange { s -> s.withSeries(cur.copy(everyMinutes = n), today) } }; sheet = null },
+                onDismiss = { sheet = null },
+            )
+        }
         "category" -> OptionSheet(
             title = "Category",
             options = Category.entries.map { it to it.label },

@@ -195,6 +195,10 @@ fun AlarmContent(
             }
             Spacer(Modifier.height(12.dp))
             Text(reminder.title, color = c.label, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+            app.rem.ui.format.describeLead(reminder.dueAt, now)?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, color = c.secondaryLabel, style = MaterialTheme.typography.titleMedium)
+            }
             reminder.amount?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = c.gold, style = MaterialTheme.typography.titleMedium)

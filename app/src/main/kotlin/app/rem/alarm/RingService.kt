@@ -132,7 +132,7 @@ class RingService : Service() {
         ServiceCompat.stopForeground(this, if (keepNotification) ServiceCompat.STOP_FOREGROUND_DETACH else ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (keepNotification && id >= 0) {
             scope.launch {
-                container.repository.get(id)?.let { container.notifier.show(it, isNag = false, ring = false, textOverride = "Missed alarm · " + describeDue(it.dueAt)) }
+                container.repository.get(id)?.let { container.notifier.show(it, isNag = false, ring = false, textOverride = (app.rem.ui.format.describeLead(it.dueAt, java.time.LocalDateTime.now()) ?: "Missed alarm") + " · " + describeDue(it.dueAt)) }
             }
         }
         stopSelf()
@@ -179,7 +179,7 @@ class RingService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFFD9BC83.toInt())
             .setContentTitle(if (r.isPrivate) "Private reminder" else r.title)
-            .setContentText(listOfNotNull(if (isNag) "Still waiting" else null, describeDue(r.dueAt), r.amount).joinToString(" · "))
+            .setContentText(listOfNotNull(if (isNag) "Still waiting" else null, app.rem.ui.format.describeLead(r.dueAt, java.time.LocalDateTime.now()), describeDue(r.dueAt), r.amount).joinToString(" · "))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

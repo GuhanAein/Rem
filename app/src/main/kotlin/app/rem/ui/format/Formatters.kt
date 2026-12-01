@@ -30,6 +30,13 @@ fun formatDay(date: LocalDate, today: LocalDate = LocalDate.now()): String = whe
 fun describeDue(due: LocalDateTime?, today: LocalDate = LocalDate.now()): String =
     if (due == null) "No date" else "${formatDay(due.toLocalDate(), today)} · ${formatTime(due.toLocalTime())}"
 
+/** "Due in 25 min" while a continuous alarm rings ahead of the due time; null once it is due. */
+fun describeLead(due: LocalDateTime?, now: LocalDateTime): String? {
+    if (due == null || !due.isAfter(now.plusSeconds(30))) return null
+    val m = Duration.between(now, due).plusSeconds(59).toMinutes()
+    return if (m < 60) "Due in $m min" else "Due in ${m / 60} h ${m % 60} min"
+}
+
 /** "5 min late", "2 h late", "3 days late". */
 fun describeLateness(due: LocalDateTime, now: LocalDateTime): String {
     val d = Duration.between(due, now)

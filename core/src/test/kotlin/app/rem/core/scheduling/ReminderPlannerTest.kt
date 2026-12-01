@@ -24,6 +24,33 @@ class ReminderPlannerTest {
         assertEquals(at("2026-11-25T08:00"), alarm?.fireAt)
     }
 
+    @Test fun continuousAlarmRingsEveryIntervalUntilDue() {
+        val series = app.rem.core.model.RingSeries(30, 5)
+        assertEquals(listOf(30, 25, 20, 15, 10, 5, 0), series.offsets)
+        assertEquals(listOf(30, 20, 10, 0), app.rem.core.model.RingSeries(30, 10).offsets)
+        assertEquals(listOf(10, 3, 0), app.rem.core.model.RingSeries(10, 7).offsets)
+
+        val rem = r("2026-11-24T11:00").copy(extras = mapOf(app.rem.core.model.RingSeries.KEY to series.encode()))
+        assertEquals(series, rem.ringSeries)
+        // 10:00 now -> first ring at 10:30, and it rings like the due alarm.
+        val first = planner.nextAlarm(rem, ist)
+        assertEquals(at("2026-11-24T10:30"), first?.fireAt)
+        assertTrue(first!!.isDue)
+        // Mid-series: the next one is the next 5-minute step.
+        val mid = ReminderPlanner(clockAt("2026-11-24T10:42")).nextAlarm(rem, ist)
+        assertEquals(at("2026-11-24T10:45"), mid?.fireAt)
+        assertTrue(mid!!.isDue)
+        // Last one is the due time itself.
+        assertEquals(at("2026-11-24T11:00"), ReminderPlanner(clockAt("2026-11-24T10:56")).nextAlarm(rem, ist)?.fireAt)
+        assertNull(ReminderPlanner(clockAt("2026-11-24T11:01")).nextAlarm(rem, ist))
+    }
+
+    @Test fun earlyAlertsWithoutSeriesStayGentle() {
+        val alarm = planner.nextAlarm(r("2026-11-24T11:00", 30, 0), ist)
+        assertEquals(at("2026-11-24T10:30"), alarm?.fireAt)
+        assertTrue(alarm!!.isDue.not())
+    }
+
     @Test fun snoozedUntilOverridesAlerts() {
         val snoozed = r("2026-11-25T09:00").copy(snoozedUntil = at("2026-11-24T10:15"))
         assertEquals(at("2026-11-24T10:15"), planner.nextAlarm(snoozed, ist)?.fireAt)
